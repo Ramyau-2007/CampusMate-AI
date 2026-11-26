@@ -2,11 +2,12 @@
 
 import os
 import re
+from pathlib import Path
 from typing import Iterable
 
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"))
 
 DEFAULT_MODEL = "openai/gpt-oss-20b"
 
@@ -31,7 +32,8 @@ Accuracy rules:
 class CampusAssistant:
     def __init__(self, knowledge_base: str, client=None, model: str | None = None):
         self.knowledge_base = knowledge_base.strip() or "No university information has been supplied."
-        self.model = model or os.getenv("GROQ_MODEL", DEFAULT_MODEL)
+        env_model = os.getenv("GROQ_MODEL", "").strip()
+        self.model = model or env_model or DEFAULT_MODEL
         self._client = client
 
     def _get_client(self):
@@ -47,8 +49,23 @@ class CampusAssistant:
         self._client = Groq(api_key=api_key)
         return self._client
 
-    def answer(self, question: str, history: Iterable[dict] = ()) -> str:
-        messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nUNIVERSITY KNOWLEDGE BASE:\n" + self.knowledge_base}]
+    def answer(
+        self,
+        question: str,
+        history: Iterable[dict] = (),
+        student_name: str | None = None,
+        category: str | None = None,
+    ) -> str:
+        system_content = SYSTEM_PROMPT + "\n\nUNIVERSITY KNOWLEDGE BASE:\n" + self.knowledge_base
+        context_notes = []
+        if student_name and student_name.strip():
+            context_notes.append(f"The student's name is {student_name.strip()}. Address them naturally and warmly by name.")
+        if category and category.strip():
+            context_notes.append(f"Current helpdesk section: {category.strip()}.")
+        if context_notes:
+            system_content += "\n\nSESSION CONTEXT:\n" + "\n".join(context_notes)
+
+        messages = [{"role": "system", "content": system_content}]
         for item in list(history)[-10:]:
             if item.get("role") in ("user", "assistant") and item.get("content"):
                 messages.append({"role": item["role"], "content": str(item["content"])[:4000]})
